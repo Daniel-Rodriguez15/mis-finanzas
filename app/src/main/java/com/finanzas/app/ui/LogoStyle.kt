@@ -1,0 +1,33 @@
+package com.finanzas.app.ui
+
+/** Logos que ya traen su propio fondo de color: llenan el cuadro completo. Los demás van sobre blanco con margen. */
+internal val FullBleedLogos: Set<String> = setOf(
+    "airbnb",
+    "alkosto",
+    "amazon",
+    "booking",
+    "cabify",
+    "carulla",
+    "cinemark",
+    "coursera",
+    "didi",
+    "discord",
+    "duolingo",
+    "exito",
+    "falabella",
+    "hbomax",
+    "indrive",
+    "kfc",
+    "ktronix",
+    "larebaja",
+    "primevideo",
+    "rappi",
+    "roblox",
+    "shein",
+    "temu",
+    "tigo",
+    "twitch",
+    "uber",
+    "ubereats",
+    "wom",
+)

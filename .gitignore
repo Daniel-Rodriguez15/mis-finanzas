@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+*.apk
+*.db
+
+# Logos de marcas (marcas registradas): solo en tu copia local, no se publican
+app/src/main/assets/logos/
