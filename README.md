@@ -53,4 +53,4 @@ app/src/main/java/com/finanzas/app/
 
 ## Tecnología
 
-Kotlin, Jetpack Compose (Material 3), Room, `NotificationListenerService`. Tipografía [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (licencia SIL OFL 1.1, ver `FONT-LICENSE-OFL.txt`).
+Kotlin, Jetpack Compose (Material 3), Room, `NotificationListenerService`. Tipografía [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (licencia SIL OFL 1.1, ver `docs/fonts/PlusJakartaSans-OFL.txt`).
