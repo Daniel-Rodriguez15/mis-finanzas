@@ -79,8 +79,10 @@ fun HomeScreen(
     val rowClick: (Movement) -> Unit = { m -> if (selecting) onLongPress(m) else onClick(m) }
     // Se recalculan solo cuando cambian los datos, no en cada redibujo.
     val accountNames = remember(accounts) { accounts.associate { it.id to accountLabel(it, accounts) } }
-    val income = remember(movements) { movements.filter { it.type == TxType.INCOME }.sumOf { it.amountCents } }
-    val expense = remember(movements) { movements.filter { it.type == TxType.EXPENSE }.sumOf { it.amountCents } }
+    // Al ver una sola cuenta se suma todo lo suyo; en general, solo lo tuyo.
+    val own = remember(movements, accounts, accountFilter) { if (accountFilter != null) movements else ownMovements(movements, accounts) }
+    val income = remember(own) { own.filter { it.type == TxType.INCOME }.sumOf { it.amountCents } }
+    val expense = remember(own) { own.filter { it.type == TxType.EXPENSE }.sumOf { it.amountCents } }
     val grouped = remember(movements) { movements.filter { !it.needsReview }.groupBy { it.localDate() } }
 
     LazyColumn(

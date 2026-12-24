@@ -51,6 +51,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.finanzas.app.data.Account
 import com.finanzas.app.data.BankCatalog
+import com.finanzas.app.data.TxType
+import com.finanzas.app.data.Movement
 import com.finanzas.app.data.AccountKind
 import com.finanzas.app.notif.KnownApps
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,13 +70,19 @@ fun orderedAccounts(accounts: List<Account>): List<Account> =
 fun accountLabel(a: Account, accounts: List<Account>): String =
     a.parentId?.let { pid -> accounts.firstOrNull { it.id == pid }?.let { "${it.name} · ${a.name}" } } ?: a.name
 
-/** Plata de la cuenta + la de sus cajitas (sin contar créditos). */
+/** Plata de la cuenta + la de sus cajitas (sin contar créditos ni cajitas que no son tuyas). */
 fun accountTotal(a: Account, accounts: List<Account>, balances: Map<Long, Long>): Long =
-    (balances[a.id] ?: 0) + accounts.filter { it.parentId == a.id && !it.isCredit }.sumOf { balances[it.id] ?: 0 }
+    (balances[a.id] ?: 0) + accounts.filter { it.parentId == a.id && !it.isCredit && it.countsInTotal }.sumOf { balances[it.id] ?: 0 }
 
-/** Lo que tienes guardado en cajitas: cuenta como ahorro. */
+/** Ingresos y gastos que son tuyos: deja por fuera los de cajitas que no cuentan en tu total. */
+fun ownMovements(movements: List<Movement>, accounts: List<Account>): List<Movement> {
+    val notMine = accounts.filter { !it.countsInTotal }.map { it.id }.toSet()
+    return if (notMine.isEmpty()) movements else movements.filter { it.type == TxType.TRANSFER || it.accountId !in notMine }
+}
+
+/** Lo que tienes guardado en tus cajitas: cuenta como ahorro. */
 fun savedInCajitas(accounts: List<Account>, balances: Map<Long, Long>): Long =
-    accounts.filter { it.parentId != null && !it.isCredit }.sumOf { balances[it.id] ?: 0 }
+    accounts.filter { it.parentId != null && !it.isCredit && it.countsInTotal }.sumOf { balances[it.id] ?: 0 }
 
 /** Lo que se debe en todos los créditos (positivo). */
 fun totalDebt(accounts: List<Account>, balances: Map<Long, Long>): Long =
@@ -214,7 +222,8 @@ private fun DebitCard(
     onShowMovements: (Long) -> Unit,
 ) {
     val own = balances[acc.id] ?: 0
-    val total = own + cajitas.sumOf { balances[it.id] ?: 0 }
+    val (mine, notMine) = cajitas.partition { it.countsInTotal }
+    val total = own + mine.sumOf { balances[it.id] ?: 0 }
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -236,17 +245,17 @@ private fun DebitCard(
                 Column(horizontalAlignment = Alignment.End) {
                     if (cajitas.isNotEmpty()) Text("Disponible", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AnimatedMoney(own, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                    if (cajitas.isNotEmpty()) Text("Total ${signed(total)}", style = MaterialTheme.typography.bodySmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (mine.isNotEmpty()) Text("Total ${signed(total)}", style = MaterialTheme.typography.bodySmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (cajitas.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (mine.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Ahorro en cajitas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text(signed(cajitas.sumOf { balances[it.id] ?: 0 }), style = MaterialTheme.typography.labelLarge.money(), color = MaterialTheme.colorScheme.primary)
+                    Text(signed(mine.sumOf { balances[it.id] ?: 0 }), style = MaterialTheme.typography.labelLarge.money(), color = MaterialTheme.colorScheme.primary)
                 }
-                val cajitasTotal = cajitas.sumOf { (balances[it.id] ?: 0).coerceAtLeast(0) }
-                cajitas.forEach { c ->
+                val cajitasTotal = mine.sumOf { (balances[it.id] ?: 0).coerceAtLeast(0) }
+                mine.forEach { c ->
                     val b = balances[c.id] ?: 0
                     Column(Modifier.fillMaxWidth().clickable { onEdit(c) }.padding(vertical = 4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -258,6 +267,15 @@ private fun DebitCard(
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier.fillMaxWidth().height(6.dp).padding(top = 2.dp),
                         )
+                    }
+                }
+                notMine.forEach { c ->
+                    Row(Modifier.fillMaxWidth().clickable { onEdit(c) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${accountEmoji(c)}  ${c.name}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("No cuenta en tu total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(signed(balances[c.id] ?: 0), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -345,6 +363,7 @@ fun AccountDialog(
     }
     var limitText by remember { mutableStateOf(initial?.creditLimitCents?.takeIf { it > 0 }?.let { (it / 100).toString() } ?: "") }
     var isPrimary by remember { mutableStateOf(initial?.isPrimary ?: false) }
+    var counts by remember { mutableStateOf(initial?.countsInTotal ?: true) }
     var pkg by remember { mutableStateOf(initial?.packageName) }
     var bankId by remember { mutableStateOf(initial?.parentId ?: parentId) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -421,6 +440,19 @@ fun AccountDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (isCajita) {
+                    Row(Modifier.fillMaxWidth().clickable { counts = !counts }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Contar como mía")
+                            Text(
+                                if (counts) "Suma a tu ahorro y a tu total" else "Es de otra persona: no suma a tu ahorro ni a tu total",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.material3.Switch(checked = counts, onCheckedChange = { counts = it })
+                    }
+                }
                 if (!isChild && !isCredit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isPrimary, onCheckedChange = { isPrimary = it })
@@ -459,6 +491,7 @@ fun AccountDialog(
                         packageName = if (isChild || isCredit) null else pkg,
                         parentId = if (isCredit) bankId else base.parentId,
                         creditLimitCents = if (isCredit) limit else 0,
+                        countsInTotal = !isCajita || counts,
                     ),
                     if (isCredit) -amount else amount,
                 )

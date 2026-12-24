@@ -16,7 +16,8 @@ object Backup {
                     .put("id", a.id).put("name", a.name).put("parentId", a.parentId ?: JSONObject.NULL)
                     .put("packageName", a.packageName ?: JSONObject.NULL)
                     .put("initialBalanceCents", a.initialBalanceCents).put("isPrimary", a.isPrimary)
-                    .put("sortOrder", a.sortOrder).put("kind", a.kind.name).put("creditLimitCents", a.creditLimitCents))
+                    .put("sortOrder", a.sortOrder).put("kind", a.kind.name).put("creditLimitCents", a.creditLimitCents)
+                    .put("countsInTotal", a.countsInTotal))
             }
         })
         root.put("movements", JSONArray().apply {
@@ -54,6 +55,7 @@ object Backup {
                     packageName = o.strOrNull("packageName"), initialBalanceCents = o.getLong("initialBalanceCents"),
                     isPrimary = o.getBoolean("isPrimary"), sortOrder = o.getInt("sortOrder"),
                     kind = AccountKind.valueOf(o.optString("kind", "ACCOUNT")), creditLimitCents = o.optLong("creditLimitCents", 0),
+                    countsInTotal = o.optBoolean("countsInTotal", true),
                 )
             }
         }

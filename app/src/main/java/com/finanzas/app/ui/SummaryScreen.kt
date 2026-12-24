@@ -41,9 +41,10 @@ import com.finanzas.app.data.TxType
 import java.time.YearMonth
 
 @Composable
-fun SummaryScreen(month: YearMonth, onMonthChange: (YearMonth) -> Unit, movements: List<Movement>, accounts: List<Account> = emptyList(), balances: Map<Long, Long> = emptyMap()) {
+fun SummaryScreen(month: YearMonth, onMonthChange: (YearMonth) -> Unit, allMovements: List<Movement>, accounts: List<Account> = emptyList(), balances: Map<Long, Long> = emptyMap()) {
+    val movements = remember(allMovements, accounts) { ownMovements(allMovements, accounts) }
     val saved = savedInCajitas(accounts, balances)
-    val cajitas = accounts.filter { it.parentId != null && !it.isCredit }.map { accountLabel(it, accounts) to (balances[it.id] ?: 0) }
+    val cajitas = accounts.filter { it.parentId != null && !it.isCredit && it.countsInTotal }.map { accountLabel(it, accounts) to (balances[it.id] ?: 0) }
         .filter { it.second > 0 }.sortedByDescending { it.second }
     val expenses = remember(movements) { movements.filter { it.type == TxType.EXPENSE } }
     val sections = remember(expenses) {

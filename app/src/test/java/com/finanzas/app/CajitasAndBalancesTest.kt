@@ -5,6 +5,9 @@ import com.finanzas.app.data.Movement
 import com.finanzas.app.data.TxType
 import com.finanzas.app.data.computeBalances
 import com.finanzas.app.notif.NotificationParser
+import com.finanzas.app.ui.accountTotal
+import com.finanzas.app.ui.ownMovements
+import com.finanzas.app.ui.savedInCajitas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -50,5 +53,18 @@ class CajitasAndBalancesTest {
         assertEquals(50_000_00L, b[1])
         assertEquals(30_000_00L, b[7])
         assertEquals(15_000_00L, b[2])
+    }
+
+    @Test fun someoneElsesCajitaIsLeftOut() {
+        val accounts = listOf(
+            Account(id = 1, name = "Nu"), Account(id = 2, name = "Mío", parentId = 1),
+            Account(id = 3, name = "Ajena", parentId = 1, countsInTotal = false),
+        )
+        val balances = mapOf(1L to 100L, 2L to 500L, 3L to 900L)
+        assertEquals(500L, savedInCajitas(accounts, balances))
+        assertEquals(600L, accountTotal(accounts[0], accounts, balances))
+        fun mov(type: TxType, account: Long) = Movement(amountCents = 1, type = type, category = "", description = "", source = "", timestamp = 0, accountId = account)
+        val kept = ownMovements(listOf(mov(TxType.INCOME, 1), mov(TxType.INCOME, 3), mov(TxType.EXPENSE, 3), mov(TxType.TRANSFER, 3)), accounts)
+        assertEquals(listOf(TxType.INCOME, TxType.TRANSFER), kept.map { it.type })
     }
 }

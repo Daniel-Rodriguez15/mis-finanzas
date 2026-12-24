@@ -61,6 +61,8 @@ data class Account(
     @ColumnInfo(defaultValue = "'ACCOUNT'") val kind: AccountKind = AccountKind.ACCOUNT,
     /** Cupo total, solo para créditos. */
     @ColumnInfo(defaultValue = "0") val creditLimitCents: Long = 0,
+    /** Solo cajitas: false = guarda plata de otra persona y no se suma a tu ahorro ni a tu total. */
+    @ColumnInfo(defaultValue = "1") val countsInTotal: Boolean = true,
 ) {
     val isCredit: Boolean get() = kind == AccountKind.CREDIT
 }

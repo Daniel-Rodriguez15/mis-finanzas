@@ -140,7 +140,7 @@ interface LogDao {
     suspend fun clear()
 }
 
-@Database(entities = [Movement::class, NotificationLog::class, Account::class, SeenKey::class, CustomMerchant::class, MerchantAlias::class], version = 7, exportSchema = false)
+@Database(entities = [Movement::class, NotificationLog::class, Account::class, SeenKey::class, CustomMerchant::class, MerchantAlias::class], version = 8, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun movementDao(): MovementDao
     abstract fun logDao(): LogDao
@@ -185,6 +185,12 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE accounts ADD COLUMN kind TEXT NOT NULL DEFAULT 'ACCOUNT'")
                 db.execSQL("ALTER TABLE accounts ADD COLUMN creditLimitCents INTEGER NOT NULL DEFAULT 0")
                 seedCredit(db)
+            }
+        }
+
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN countsInTotal INTEGER NOT NULL DEFAULT 1")
             }
         }
 
@@ -236,7 +242,7 @@ abstract class AppDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, AppDatabase::class.java, "finanzas.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             seedAccounts(db)
