@@ -105,7 +105,7 @@ fun AccountsScreen(
         )
         // Débito a la izquierda, Crédito a la derecha
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SideTab("💰  Débito", "Tienes", total, false, side == 0, Modifier.weight(1f)) { side = 0 }
+            SideTab("💰  Débito", "Disponible", total - savedInCajitas(accounts, balances), false, side == 0, Modifier.weight(1f)) { side = 0 }
             SideTab("💳  Crédito", "Debes", debt, true, side == 1, Modifier.weight(1f)) { side = 1 }
         }
 
@@ -232,9 +232,12 @@ private fun DebitCard(
                             Icon(Icons.Filled.Star, "Principal", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    if (cajitas.isNotEmpty()) Text("Disponible: ${signed(own)}", style = MaterialTheme.typography.bodyMedium)
                 }
-                AnimatedMoney(total, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Column(horizontalAlignment = Alignment.End) {
+                    if (cajitas.isNotEmpty()) Text("Disponible", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AnimatedMoney(own, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    if (cajitas.isNotEmpty()) Text("Total ${signed(total)}", style = MaterialTheme.typography.bodySmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (cajitas.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))

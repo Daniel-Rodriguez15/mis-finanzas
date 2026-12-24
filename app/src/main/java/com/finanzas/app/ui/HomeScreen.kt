@@ -178,12 +178,13 @@ private fun Header() {
     }
 }
 
-/** Tarjeta principal con degradado: total, deuda y cuentas. */
+/** Tarjeta principal con degradado: primero lo disponible (lo que puedes gastar), luego ahorro, total, deuda y cuentas. */
 @Composable
 private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick: () -> Unit) {
     val parents = accounts.filter { it.parentId == null && !it.isCredit }
     val total = parents.sumOf { accountTotal(it, accounts, balances) }
     val debt = totalDebt(accounts, balances)
+    val saved = savedInCajitas(accounts, balances)
     Box(
         Modifier
             .fillMaxWidth()
@@ -197,13 +198,12 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
             .pressable(onClick),
     ) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Tienes en total", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
-            AnimatedMoney(total, style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
-            val saved = savedInCajitas(accounts, balances)
+            Text("Disponible", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
+            AnimatedMoney(total - saved, style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
             if (saved > 0) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    HeroAmount("Disponible", total - saved, Modifier.weight(1f))
                     HeroAmount("🐷 Ahorrado en cajitas", saved, Modifier.weight(1f))
+                    HeroAmount("Total", total, Modifier.weight(1f))
                 }
             }
             if (debt > 0) {
@@ -216,7 +216,8 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(parents, key = { it.id }) { a ->
-                    val t = accountTotal(a, accounts, balances)
+                    val t = balances[a.id] ?: 0
+                    val kept = accountTotal(a, accounts, balances) - t
                     Column(
                         Modifier
                             .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
@@ -235,6 +236,11 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
                             (if (t < 0) "-" else "") + formatMoney(t),
                             style = MaterialTheme.typography.titleSmall.money(),
                             color = Color.White,
+                        )
+                        if (saved > 0) Text(
+                            if (kept > 0) "🐷 ${formatMoney(kept)}" else "",
+                            style = MaterialTheme.typography.labelSmall.money(),
+                            color = Color.White.copy(alpha = 0.75f),
                         )
                     }
                 }
