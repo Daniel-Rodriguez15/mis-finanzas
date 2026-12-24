@@ -90,7 +90,7 @@ class TransactionListenerService : NotificationListenerService() {
                 LogStatus.NOT_MONITORED
             } else {
                 val account = db.accountDao().findByPackage(pkg)
-                val cajitas = account?.let { acc -> db.accountDao().getAll().filter { it.parentId == acc.id } }.orEmpty()
+                val cajitas = account?.let { acc -> db.accountDao().getAll().filter { it.parentId == acc.id && !it.isCredit } }.orEmpty()
                 val cajitaMove = if (cajitas.isNotEmpty()) NotificationParser.parseCajita(title, text, cajitas.map { it.name }) else null
 
                 val movement: Movement? = when {
@@ -116,7 +116,7 @@ class TransactionListenerService : NotificationListenerService() {
                         val merchantKey = if (p.type == TxType.EXPENSE) {
                             val md = db.merchantDao()
                             MerchantMatcher.match(
-                                "$title $text",
+                                NotificationParser.withoutBankNames("$title $text"),
                                 learned = md.getAliases().associate { it.alias to it.merchantKey },
                                 custom = md.getCustom().map { it.toMerchant() },
                             )
@@ -128,6 +128,8 @@ class TransactionListenerService : NotificationListenerService() {
                             if ("credito" in NotificationParser.normalize("$title $text"))
                                 db.accountDao().getAll().firstOrNull { it.parentId == acc.id && it.isCredit } else null
                         }
+                        // Plata: "Depósito de Ana a tu Bolsillo" entra a la cajita, no a la cuenta.
+                        val pocket = NotificationParser.pocketIndex("$title $text", cajitas.map { it.name })?.let(cajitas::get)
                         Movement(
                             amountCents = p.amountCents,
                             type = p.type,
@@ -137,7 +139,7 @@ class TransactionListenerService : NotificationListenerService() {
                             timestamp = postTime,
                             rawText = raw,
                             dedupKey = "$dedupBase|${p.amountCents}",
-                            accountId = credit?.id ?: account?.id,
+                            accountId = credit?.id ?: pocket?.id ?: account?.id,
                             needsReview = true,
                             merchant = merchantKey,
                         )

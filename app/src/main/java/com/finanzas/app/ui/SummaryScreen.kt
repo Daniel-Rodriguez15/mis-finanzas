@@ -34,13 +34,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.finanzas.app.data.Account
 import com.finanzas.app.data.Categories
 import com.finanzas.app.data.Movement
 import com.finanzas.app.data.TxType
 import java.time.YearMonth
 
 @Composable
-fun SummaryScreen(month: YearMonth, onMonthChange: (YearMonth) -> Unit, movements: List<Movement>) {
+fun SummaryScreen(month: YearMonth, onMonthChange: (YearMonth) -> Unit, movements: List<Movement>, accounts: List<Account> = emptyList(), balances: Map<Long, Long> = emptyMap()) {
+    val saved = savedInCajitas(accounts, balances)
+    val cajitas = accounts.filter { it.parentId != null && !it.isCredit }.map { accountLabel(it, accounts) to (balances[it.id] ?: 0) }
+        .filter { it.second > 0 }.sortedByDescending { it.second }
     val expenses = remember(movements) { movements.filter { it.type == TxType.EXPENSE } }
     val sections = remember(expenses) {
         Categories.expenseGroups.keys.map { g -> g to expenses.filter { Categories.groupOf(it.category) == g }.sumOf { it.amountCents } }
@@ -59,6 +63,7 @@ fun SummaryScreen(month: YearMonth, onMonthChange: (YearMonth) -> Unit, movement
         item { Text("Resumen", style = MaterialTheme.typography.headlineLarge) }
         item { MonthSelector(month, onMonthChange) }
         item { SectionsCard(sections, unsorted) }
+        if (saved > 0) item { BreakdownCard("Ahorrado hoy en cajitas", cajitas, SavingsColor, emoji = { "🫙" }) }
         item {
             BreakdownCard("Gastos por categoría", breakdown(TxType.EXPENSE) { it.category.ifBlank { "Sin categoría" } }, ExpenseColor, emoji = { categoryEmoji(it, TxType.EXPENSE) })
         }
@@ -105,21 +110,20 @@ private fun SectionsCard(sections: List<Pair<String, Long>>, unsorted: Long) {
                             }
                         }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(82.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Gastaste", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        AnimatedMoney(total, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                        AnimatedMoney(total / 100 * 100, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
                     }
                 }
                 Spacer(Modifier.width(18.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     sections.forEachIndexed { i, (name, v) ->
-                        val pct = if (total > 0) (v * 100 / total).toInt() else 0
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).background(colors[i], CircleShape))
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                Text("$pct% · meta ${targets[name]}%", style = MaterialTheme.typography.labelSmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${percentLabel(v, total)} · meta ${targets[name]}%", style = MaterialTheme.typography.labelSmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -129,7 +133,7 @@ private fun SectionsCard(sections: List<Pair<String, Long>>, unsorted: Long) {
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text("Sin sección", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                Text("${if (total > 0) (unsorted * 100 / total).toInt() else 0}%", style = MaterialTheme.typography.labelSmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(percentLabel(unsorted, total), style = MaterialTheme.typography.labelSmall.money(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -160,7 +164,7 @@ private fun BreakdownCard(title: String, data: List<Pair<String, Long>>, color: 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text((emoji?.invoke(name)?.let { "$it  " } ?: "") + name, style = MaterialTheme.typography.bodyMedium)
-                        Text("${formatMoney(cents)} · ${(pct * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium.money())
+                        Text("${formatMoney(cents)} · ${percentLabel(cents, total)}", style = MaterialTheme.typography.bodyMedium.money())
                     }
                     Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(color.copy(alpha = 0.15f))) {
                         Box(Modifier.fillMaxWidth(animated).height(8.dp).clip(CircleShape).background(color))

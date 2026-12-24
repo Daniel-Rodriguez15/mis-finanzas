@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,19 +63,29 @@ fun AnimatedMoney(
     var to by remember { mutableLongStateOf(0L) }
     val progress = remember { Animatable(1f) }
     LaunchedEffect(cents) {
-        val current = from + ((to - from) * progress.value).toLong()
+        val current = countUp(from, to, progress.value)
         from = current
         to = cents
         progress.snapTo(0f)
         progress.animateTo(1f, Motion.counter())
     }
-    val shown = from + ((to - from) * progress.value).toLong()
+    // En Double: con Float los montos grandes perdían precisión y salían con centavos equivocados.
+    val shown = countUp(from, to, progress.value)
+    // Si no cabe a lo ancho se achica la letra, para que nunca salga cortado.
+    var scale by remember(cents, style) { mutableFloatStateOf(1f) }
+    val base = style.money()
     Text(
         prefix + (if (showSign && shown < 0) "-" else "") + formatMoney(shown),
         modifier = modifier,
-        style = style.money(),
+        style = if (scale < 1f && base.fontSize.isSp) base.copy(fontSize = base.fontSize * scale) else base,
         color = color,
         fontWeight = fontWeight,
         maxLines = 1,
+        softWrap = false,
+        onTextLayout = { if (it.didOverflowWidth && scale > 0.5f) scale *= 0.94f },
     )
 }
+
+/** Valor intermedio de la animación; al terminar es exactamente [to]. */
+internal fun countUp(from: Long, to: Long, progress: Float): Long =
+    if (progress >= 1f) to else from + ((to - from) * progress.toDouble()).toLong()

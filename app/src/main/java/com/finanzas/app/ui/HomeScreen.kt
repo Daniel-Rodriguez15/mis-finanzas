@@ -199,6 +199,13 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Tienes en total", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
             AnimatedMoney(total, style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+            val saved = savedInCajitas(accounts, balances)
+            if (saved > 0) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    HeroAmount("Disponible", total - saved, Modifier.weight(1f))
+                    HeroAmount("🐷 Ahorrado en cajitas", saved, Modifier.weight(1f))
+                }
+            }
             if (debt > 0) {
                 Box(
                     Modifier.background(Brand.Coral.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
@@ -216,7 +223,9 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${accountEmoji(a)} ${a.name}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                            AccountLogo(a, 18.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(a.name, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
                             if (a.isPrimary) {
                                 Spacer(Modifier.width(3.dp))
                                 Icon(Icons.Filled.Star, "Principal", Modifier.size(12.dp), tint = Brand.Mint)
@@ -234,6 +243,14 @@ private fun HeroCard(accounts: List<Account>, balances: Map<Long, Long>, onClick
     }
 }
 
+@Composable
+private fun HeroAmount(label: String, cents: Long, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AnimatedMoney(cents, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
 /** Entró / salió del mes con una barra que muestra cuánto de lo que entró ya salió. */
 @Composable
 private fun FlowCard(income: Long, expense: Long) {
@@ -246,9 +263,9 @@ private fun FlowCard(income: Long, expense: Long) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                FlowAmount("↓  Entró", income, IncomeColor)
-                FlowAmount("↑  Salió", expense, ExpenseColor, Alignment.End)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FlowAmount("↓  Entró", income, IncomeColor, Modifier.weight(1f))
+                FlowAmount("↑  Salió", expense, ExpenseColor, Modifier.weight(1f), Alignment.End)
             }
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(IncomeColor.copy(alpha = 0.18f))) {
                 Box(Modifier.fillMaxWidth(animated).height(10.dp).clip(CircleShape).background(ExpenseColor))
@@ -268,8 +285,8 @@ private fun FlowCard(income: Long, expense: Long) {
 }
 
 @Composable
-private fun FlowAmount(label: String, cents: Long, color: Color, align: Alignment.Horizontal = Alignment.Start) {
-    Column(horizontalAlignment = align) {
+private fun FlowAmount(label: String, cents: Long, color: Color, modifier: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start) {
+    Column(modifier, horizontalAlignment = align) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = color)
         AnimatedMoney(cents, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }
@@ -330,11 +347,18 @@ private fun MovementRow(
         section != null -> sectionColor(section)
         else -> MaterialTheme.colorScheme.outline
     }
-    val subtitle = when {
+    val title = remember(m, merchant) { merchant?.name ?: displayTitle(m) }
+    val detail = when {
         m.needsReview -> "Toca para clasificar"
         m.type == TxType.TRANSFER ->
             "${m.accountId?.let(accountNames::get) ?: "?"} → ${m.toAccountId?.let(accountNames::get) ?: "?"}"
         else -> m.category.ifBlank { "Sin categoría" }
+    }
+    // No repetir lo mismo en las dos líneas ("Comida / Comida").
+    val subtitle = when {
+        detail != title -> detail
+        m.type == TxType.TRANSFER -> "Entre tus cuentas"
+        else -> m.accountId?.let(accountNames::get) ?: m.source
     }
     Row(
         Modifier
@@ -358,7 +382,7 @@ private fun MovementRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(merchant?.name ?: m.description.ifBlank { m.category }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,

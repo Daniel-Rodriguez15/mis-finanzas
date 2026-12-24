@@ -125,6 +125,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAccount(a: Account, currentBalanceCents: Long) = viewModelScope.launch {
         val computedWithoutInitial = (balances.value[a.id] ?: a.initialBalanceCents) - a.initialBalanceCents
         val fixed = a.copy(initialBalanceCents = currentBalanceCents - if (a.id == 0L) 0 else computedWithoutInitial)
+        // Si la cuenta se enlaza a una app, esa app se empieza a leer.
+        if (a.packageName != null && accounts.value.none { it.id == a.id && it.packageName == a.packageName }) {
+            com.finanzas.app.data.Prefs.setMonitored(getApplication(), a.packageName, true)
+        }
         if (fixed.isPrimary) db.accountDao().clearPrimary()
         if (fixed.id == 0L) db.accountDao().insert(fixed) else db.accountDao().update(fixed)
     }

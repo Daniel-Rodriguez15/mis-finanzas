@@ -85,10 +85,11 @@ fun MovementDialog(
     val valid = amountCents != null && amountCents > 0 &&
         (if (isTransfer) accountId != null && toAccountId != null && accountId != toAccountId else category.isNotBlank())
 
-    fun nameOf(id: Long?) = id?.let { i -> ordered.firstOrNull { it.id == i }?.let { "${accountEmoji(it)}  ${accountLabel(it, accounts)}" } }
+    fun nameOf(id: Long?) = id?.let { i -> ordered.firstOrNull { it.id == i }?.let { accountLabel(it, accounts) } }
+    fun logoOf(id: Long?): (@Composable () -> Unit)? = ordered.firstOrNull { it.id == id }?.let { a -> { AccountLogo(a, 24.dp) } }
     fun plainName(id: Long?) = id?.let { i -> ordered.firstOrNull { it.id == i }?.name }
-    val accountOptions: List<DropOption<Long?>> = ordered.map {
-        DropOption.Item(it.id, (if (it.parentId != null) "      " else "") + "${accountEmoji(it)}  ${if (it.parentId != null) it.name else it.name}")
+    val accountOptions: List<DropOption<Long?>> = ordered.map { a ->
+        DropOption.Item(a.id, (if (a.parentId != null) "    " else "") + a.name) { AccountLogo(a, 24.dp) }
     }
 
     AlertDialog(
@@ -133,10 +134,11 @@ fun MovementDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (isTransfer) {
-                    DropdownField("Desde", nameOf(accountId) ?: "Elige", accountOptions, { accountId = it })
+                    DropdownField("Desde", nameOf(accountId) ?: "Elige", accountOptions, { accountId = it }, selectedLeading = logoOf(accountId))
                     DropdownField(
                         "Hacia", nameOf(toAccountId) ?: "Elige",
                         accountOptions.filter { (it as DropOption.Item).value != accountId }, { toAccountId = it },
+                        selectedLeading = logoOf(toAccountId),
                     )
                 } else {
                     if (type == TxType.EXPENSE) MerchantField(merchant) { pickingMerchant = true }
@@ -146,6 +148,7 @@ fun MovementDialog(
                         nameOf(accountId) ?: "Sin cuenta",
                         listOf<DropOption<Long?>>(DropOption.Item(null, "➖  Sin cuenta")) + accountOptions,
                         { accountId = it },
+                        selectedLeading = logoOf(accountId),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

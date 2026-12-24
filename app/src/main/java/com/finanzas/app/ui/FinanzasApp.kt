@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -86,6 +87,22 @@ fun FinanzasApp(
         monthMovements.filter { it.accountId in ids || it.toAccountId in ids }
     }
 
+    // "Agregar" se esconde al bajar por la lista (para no tapar los montos) y vuelve al subir.
+    var showAdd by remember { mutableStateOf(true) }
+    LaunchedEffect(tab) { showAdd = true }
+    val hideAddOnScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (consumed.y < -2f) showAdd = false else if (consumed.y > 2f) showAdd = true
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+
     // Al tocar el aviso "Gasto registrado", se abre ese movimiento para clasificarlo.
     LaunchedEffect(openMovementId, movements) {
         val id = openMovementId ?: return@LaunchedEffect
@@ -141,7 +158,7 @@ fun FinanzasApp(
                 )
             }
             AnimatedVisibility(
-                visible = tab == 0 && selected.isEmpty(),
+                visible = tab == 0 && selected.isEmpty() && showAdd,
                 enter = scaleIn(Motion.bouncy()) + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
@@ -159,7 +176,7 @@ fun FinanzasApp(
         // Transición suave entre pestañas: se desliza hacia el lado de la pestaña elegida
         AnimatedContent(
             targetState = tab,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).nestedScroll(hideAddOnScroll),
             transitionSpec = {
                 val dir = if (targetState > initialState) 1 else -1
                 (slideInHorizontally(Motion.smooth()) { it / 6 * dir } + fadeIn(tween(220))) togetherWith
@@ -189,7 +206,7 @@ fun FinanzasApp(
                     onTransfer = { adding = TxType.TRANSFER },
                     onShowMovements = { accountFilter = it; tab = 0 },
                 )
-                2 -> SummaryScreen(month, { month = it }, monthMovements)
+                2 -> SummaryScreen(month, { month = it }, monthMovements, accounts, balances)
                 else -> SettingsScreen(
                     listenerEnabled, logs, vm::clearLogs, onExport = vm::exportTo, onImport = vm::importFrom,
                     themeMode = themeMode, onThemeChange = onThemeChange,

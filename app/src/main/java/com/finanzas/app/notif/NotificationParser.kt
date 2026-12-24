@@ -41,7 +41,7 @@ object NotificationParser {
     private val ignoreKeywords = listOf(
         "codigo", "clave", "otp", "contrasena", "promo", "descuento", "oferta", "aprovecha",
         "preaprobado", "gana ", "sorteo", "cupo disponible", "te prestamos", "rechazad", "no fue exitos",
-        "fallid", "pendiente de pago", "vence", "recuerda pagar",
+        "fallid", "pendiente de pago", "vence", "recuerda pagar", "completa tu pago", "tienes un pago por",
     )
 
     private val bankKeywords = listOf(
@@ -69,9 +69,15 @@ object NotificationParser {
         return incomeKeywords.any { it in norm } || expenseKeywords.any { it in norm } || transferKeywords.any { it in norm }
     }
 
+    /** "PLATA" -> "Plata"; las siglas cortas quedan igual. */
+    private fun readable(name: String) =
+        if (name.length > 4 && name == name.uppercase()) name.lowercase().split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else name
+
     /** "Le enviaste a Ana*** en su cuenta de Nequi" -> "Envío a Nequi". */
-    private fun bankDescription(norm: String, type: TxType): String? {
-        val bank = bankNames.firstOrNull { (k, _) -> Regex("\\b" + Regex.escape(k) + "\\b").containsMatchIn(norm) }?.second ?: return null
+    private fun bankDescription(norm: String, original: String, type: TxType): String? {
+        val bank = bankNames.firstOrNull { (k, _) -> Regex("\\b" + Regex.escape(k) + "\\b").containsMatchIn(norm) }?.second
+            ?: destinationBankRegex.find(original)?.groupValues?.get(1)?.trim()?.take(30)?.let(::readable)
+            ?: return null
         return if (type == TxType.INCOME) "Recibido de $bank" else "Envío a $bank"
     }
 
@@ -99,14 +105,27 @@ object NotificationParser {
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(diacritics, "")
 
     /**
-     * Monto sin signo $, como lo escribe Nu: "Recibiste 10.652,00 en tu cuenta".
+     * Monto sin signo $, como lo escribe Nu: "Recibiste 12.345,00 en tu cuenta".
      * Solo con separador de miles (para no confundir horas, fechas o los últimos dígitos de una tarjeta).
      */
     private val bareAmountRegex = Regex("""(?<![\d*/:.,])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)(?![\d/:])""")
 
-    private fun findMatch(s: String): MatchResult? = amountRegex.find(s) ?: bareAmountRegex.find(s)
+    /** Monto pelado, como lo escribe Nequi: "ANA te envió 150000". Solo pegado al verbo y máximo 9 cifras (no celulares). */
+    private val afterVerbAmountRegex = Regex(
+        """\bte\s+(?:envi[oó]|transfiri[oó]|mand[oó]|pag[oó])\s+(\d{3,9})(?![\d/:]|[.,]\d)""",
+        RegexOption.IGNORE_CASE,
+    )
 
-    fun containsAmount(text: String): Boolean = amountRegex.containsMatchIn(text) || bareAmountRegex.containsMatchIn(text)
+    private fun findMatch(s: String): MatchResult? =
+        amountRegex.find(s) ?: bareAmountRegex.find(s) ?: afterVerbAmountRegex.find(s)
+
+    fun containsAmount(text: String): Boolean = findMatch(text) != null
+
+    private val destinationBankRegex = Regex("""\ben su cuenta de\s+([^\n*]+?)(?=\s*(?:[.,;\n]|$))""", RegexOption.IGNORE_CASE)
+    private val bancoFalabellaRegex = Regex("""\bbanco falabella\b""", RegexOption.IGNORE_CASE)
+
+    /** Quita el banco de destino, para no confundir "su cuenta de Banco Falabella" con una compra en la tienda. */
+    fun withoutBankNames(s: String): String = s.replace(destinationBankRegex, " ").replace(bancoFalabellaRegex, " ")
 
     /** Primer monto en $ del texto (centavos) y dónde está. */
     fun findAmount(text: String): Pair<Long, IntRange>? =
@@ -130,14 +149,15 @@ object NotificationParser {
 
         val type = when {
             incomeKeywords.any { it in norm } -> TxType.INCOME
-            expenseKeywords.any { it in norm } -> TxType.EXPENSE
+            expenseKeywords.any { it in norm } || sentRegex.containsMatchIn(norm) -> TxType.EXPENSE
             else -> return null
         }
 
         val source = if (inText != null) text else title
         val counterparty = extractCounterparty(source, match.range.last + 1)?.takeIf { '*' !in it }
+            ?: purchaseAtRegex.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 2 && '*' !in it }?.take(40)
             ?: fromWhomRegex.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.length in 3..40 && '*' !in it }
-            ?: bankDescription(norm, type)
+            ?: bankDescription(norm, full, type)
             ?: when {
                 "envio de plata" in norm || "envio de dinero" in norm -> "Envío de plata"
                 "te enviaron" in norm || "te llego" in norm -> "Te enviaron plata"
@@ -145,6 +165,15 @@ object NotificationParser {
             }
 
         return ParsedTx(amountCents, type, counterparty, guessCategory(full, norm, type))
+    }
+
+    /** Plata: título "Transferencia" y texto "$15.000 a Ana". */
+    private val sentRegex = Regex("""^transferencia\.\s+\$\s?[\d.,]+\s+a\s""")
+
+    /** ¿A qué cajita va si el texto habla de "tu bolsillo"? La que se llame así o, si solo hay una, esa. */
+    fun pocketIndex(text: String, cajitaNames: List<String>): Int? {
+        if (!Regex("\\btu bolsillo\\b").containsMatchIn(normalize(text))) return null
+        return cajitaNames.indexOfFirst { "bolsillo" in normalize(it) }.takeIf { it >= 0 } ?: 0.takeIf { cajitaNames.size == 1 }
     }
 
     private val fromCajitaKeywords = listOf(
@@ -210,6 +239,12 @@ object NotificationParser {
         RegexOption.IGNORE_CASE,
     )
 
+    /** "Tu compra en TIENDA por $20.000 con tu tarjeta" / "Pagaste en TIENDA con tu cuenta" -> "TIENDA". */
+    private val purchaseAtRegex = Regex(
+        """\b(?:compra|compraste|pago|pagaste)\s+en\s+(.+?)(?=\s+(?:por|con|el|desde)\b|[,;\n]|\.(?!\s+(?:por|con|el|desde)\b)\s|\.?$)""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val afterAmountRegex = Regex(
         """^\s*(?:en|a|de|para|desde)\s+(.+?)(?=\s+(?:con|el|desde|por|a las|hoy|via|en tu|a tu|de tu)\b|[.,;\n(]|$)""",
         RegexOption.IGNORE_CASE,
@@ -235,7 +270,7 @@ object NotificationParser {
     }
 
     private fun guessCategory(full: String, norm: String, type: TxType): String {
-        val upper = normalize(full).uppercase()
+        val upper = normalize(withoutBankNames(full)).uppercase()
         for ((cat, regex) in merchantRegexes) {
             if (regex.containsMatchIn(upper)) return if (type == TxType.INCOME) "" else cat
         }

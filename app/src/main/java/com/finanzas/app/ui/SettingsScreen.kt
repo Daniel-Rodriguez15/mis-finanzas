@@ -175,11 +175,11 @@ fun SettingsScreen(
             Section("Apps que se leen") {
                 installed.forEachIndexed { i, app ->
                     if (i > 0) RowDivider()
-                    ToggleRow(app.label, null, app.packageName in monitored) { toggle(app.packageName, it) }
+                    ToggleRow(app.label, null, app.packageName in monitored, app.packageName) { toggle(app.packageName, it) }
                 }
                 extra.forEach { pkg ->
                     RowDivider()
-                    ToggleRow(TransactionListenerService.appLabel(ctx, pkg), null, true) { toggle(pkg, it) }
+                    ToggleRow(TransactionListenerService.appLabel(ctx, pkg), null, true, pkg) { toggle(pkg, it) }
                 }
                 if (notInstalled.isNotEmpty()) {
                     RowDivider()
@@ -190,7 +190,7 @@ fun SettingsScreen(
                         Column {
                             notInstalled.forEach { app ->
                                 RowDivider()
-                                ToggleRow(app.label, null, app.packageName in monitored) { toggle(app.packageName, it) }
+                                ToggleRow(app.label, null, app.packageName in monitored, app.packageName) { toggle(app.packageName, it) }
                             }
                         }
                     }
@@ -201,7 +201,7 @@ fun SettingsScreen(
         // Historial
         item {
             Section("Historial de notificaciones") {
-                ExpandRow("Últimas notificaciones con montos (${logs.size})", showHistory) { showHistory = !showHistory }
+                ExpandRow("Últimas notificaciones con montos (${minOf(logs.size, 30)})", showHistory) { showHistory = !showHistory }
                 AnimatedVisibility(showHistory) {
                     Column {
                         if (logs.isEmpty()) {
@@ -272,11 +272,15 @@ private fun RowDivider() =
     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
 @Composable
-private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, pkg: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (pkg != null) {
+            BankLogo(com.finanzas.app.data.BankCatalog.byPackage(pkg), pkg, title, 34.dp)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

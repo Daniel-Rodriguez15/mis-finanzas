@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 /** Opción de un menú desplegable. Las de tipo [Header] solo agrupan (no se pueden elegir). */
 sealed interface DropOption<out T> {
     data class Header(val title: String) : DropOption<Nothing>
-    data class Item<T>(val value: T, val label: String) : DropOption<T>
+    data class Item<T>(val value: T, val label: String, val leading: (@Composable () -> Unit)? = null) : DropOption<T>
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,6 +34,7 @@ fun <T> DropdownField(
     options: List<DropOption<T>>,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    selectedLeading: (@Composable () -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
@@ -43,6 +44,7 @@ fun <T> DropdownField(
             readOnly = true,
             singleLine = true,
             label = { Text(label) },
+            leadingIcon = selectedLeading,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
@@ -61,6 +63,7 @@ fun <T> DropdownField(
                     }
                     is DropOption.Item -> DropdownMenuItem(
                         text = { Text(opt.label) },
+                        leadingIcon = opt.leading,
                         onClick = { onSelect(opt.value); expanded = false },
                     )
                 }

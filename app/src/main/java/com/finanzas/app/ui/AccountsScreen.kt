@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.finanzas.app.data.Account
+import com.finanzas.app.data.BankCatalog
 import com.finanzas.app.data.AccountKind
 import com.finanzas.app.notif.KnownApps
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +71,10 @@ fun accountLabel(a: Account, accounts: List<Account>): String =
 /** Plata de la cuenta + la de sus cajitas (sin contar créditos). */
 fun accountTotal(a: Account, accounts: List<Account>, balances: Map<Long, Long>): Long =
     (balances[a.id] ?: 0) + accounts.filter { it.parentId == a.id && !it.isCredit }.sumOf { balances[it.id] ?: 0 }
+
+/** Lo que tienes guardado en cajitas: cuenta como ahorro. */
+fun savedInCajitas(accounts: List<Account>, balances: Map<Long, Long>): Long =
+    accounts.filter { it.parentId != null && !it.isCredit }.sumOf { balances[it.id] ?: 0 }
 
 /** Lo que se debe en todos los créditos (positivo). */
 fun totalDebt(accounts: List<Account>, balances: Map<Long, Long>): Long =
@@ -219,7 +224,9 @@ private fun DebitCard(
             Row(Modifier.fillMaxWidth().clickable { onEdit(acc) }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${accountEmoji(acc)}  ${acc.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        AccountLogo(acc, 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(acc.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         if (acc.isPrimary) {
                             Spacer(Modifier.width(6.dp))
                             Icon(Icons.Filled.Star, "Principal", tint = MaterialTheme.colorScheme.primary)
@@ -231,7 +238,10 @@ private fun DebitCard(
             }
             if (cajitas.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                Text("Cajitas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Ahorro en cajitas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(signed(cajitas.sumOf { balances[it.id] ?: 0 }), style = MaterialTheme.typography.labelLarge.money(), color = MaterialTheme.colorScheme.primary)
+                }
                 val cajitasTotal = cajitas.sumOf { (balances[it.id] ?: 0).coerceAtLeast(0) }
                 cajitas.forEach { c ->
                     val b = balances[c.id] ?: 0
@@ -277,7 +287,11 @@ private fun CreditCard(
             Row(Modifier.fillMaxWidth().clickable { onEdit(c) }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("💳  ${c.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (bank != null) Text("${accountEmoji(bank)}  ${bank.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (bank != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        AccountLogo(bank, 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(bank.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Debes", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -331,6 +345,16 @@ fun AccountDialog(
     var pkg by remember { mutableStateOf(initial?.packageName) }
     var bankId by remember { mutableStateOf(initial?.parentId ?: parentId) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Cuenta nueva: primero se elige el banco del catálogo; con eso quedan el nombre, el logo y la app que se lee.
+    var picking by remember { mutableStateOf(initial == null && !isChild && !isCredit) }
+    if (picking) {
+        BankPickerDialog(
+            linkedPackages = banks.mapNotNull { it.packageName }.toSet(),
+            onPick = { b -> name = b?.name.orEmpty(); pkg = b?.packageName; picking = false },
+            onDismiss = onDismiss,
+        )
+        return
+    }
     val negative = amountText.startsWith("-")
     val amount = (NotificationParser.parseAmountCents(amountText.removePrefix("-")) ?: 0).let { if (negative) -it else it }
     val limit = NotificationParser.parseAmountCents(limitText) ?: 0
@@ -368,6 +392,7 @@ fun AccountDialog(
                             when {
                                 isCredit -> "Lo que muestra Nu como deuda o saldo usado"
                                 isCajita -> signed(amount)
+                                initial == null -> "${signed(amount)} · lo disponible. Lo que está ahorrado va en sus cajitas: las creas después con + Cajita"
                                 else -> "${signed(amount)} · lo disponible, sin contar cajitas"
                             }
                         )
@@ -377,10 +402,11 @@ fun AccountDialog(
                 if (isCredit) {
                     DropdownField(
                         "¿De qué banco es?",
-                        banks.firstOrNull { it.id == bankId }?.let { "${accountEmoji(it)}  ${it.name}" } ?: "Ninguno",
+                        banks.firstOrNull { it.id == bankId }?.name ?: "Ninguno",
                         listOf<DropOption<Long?>>(DropOption.Item(null, "Ninguno")) +
-                            banks.map { DropOption.Item(it.id, "${accountEmoji(it)}  ${it.name}") },
+                            banks.map { b -> DropOption.Item(b.id, b.name) { AccountLogo(b, 24.dp) } },
                         { bankId = it },
+                        selectedLeading = banks.firstOrNull { it.id == bankId }?.let { b -> { AccountLogo(b, 24.dp) } },
                     )
                     OutlinedTextField(
                         value = limitText,
@@ -401,8 +427,11 @@ fun AccountDialog(
                         "Registrar notificaciones de",
                         pkg?.let { p -> KnownApps.labelFor(p) ?: p } ?: "Ninguna app",
                         listOf<DropOption<String?>>(DropOption.Item(null, "Ninguna app")) +
-                            KnownApps.all.filter { !it.isSms }.map { DropOption.Item(it.packageName, it.label) },
+                            KnownApps.all.filter { !it.isSms }.map { app ->
+                                DropOption.Item(app.packageName, app.label) { BankLogo(BankCatalog.byPackage(app.packageName), app.packageName, app.label, 24.dp) }
+                            },
                         { pkg = it },
+                        selectedLeading = pkg?.let { p -> { BankLogo(BankCatalog.byPackage(p), p, KnownApps.labelFor(p) ?: p, 24.dp) } },
                     )
                 }
                 if (initial != null) {

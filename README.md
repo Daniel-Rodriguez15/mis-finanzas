@@ -6,7 +6,7 @@ Todo se guarda **solo en tu celular**: la app no pide permiso de internet.
 
 ## Qué hace
 
-- **Registro automático**: cuando llega una notificación como *"Compraste $23.750 en TIENDAS ARA"* o *"Recibiste 10.652,00 en tu cuenta"*, la app saca el monto, si es gasto o ingreso, el comercio o la persona, y lo deja en **Por clasificar**.
+- **Registro automático**: cuando llega una notificación como *"Compraste $23.750 en TIENDAS ARA"* o *"Recibiste 12.345,00 en tu cuenta"*, la app saca el monto, si es gasto o ingreso, el comercio o la persona, y lo deja en **Por clasificar**.
 - **Clasificar**: eliges la categoría (agrupadas en **Necesidades / Gustos / Ahorro**), el comercio y de qué cuenta o cajita salió la plata.
 - **Comercios**: catálogo de ~130 comercios de Colombia (D1, Ara, Oxxo, Éxito, DiDi, InDrive, Rappi, Spotify, Mattelsa…) con buscador, genéricos como *Tienda*, y los que tú crees. Aprende el nombre con que llega cada comercio.
 - **Cuentas**: débito (con cajitas, como las de Nu) y crédito (tarjetas, cuánto debes y cupo). Mover dinero entre cuentas o pagar la tarjeta no cuenta como gasto.
@@ -39,6 +39,8 @@ Si quieres verlos en tu copia, agrégalos en `app/src/main/assets/logos/` (esa c
 
 - `<clave>.png` o `<clave>.jpg`: imagen del logo, donde `<clave>` es la del catálogo sin el prefijo `b:` (por ejemplo `d1.png`, `spotify.png`). Ver `data/MerchantCatalog.kt`.
 - `brand_icons.json` (opcional): `{ "spotify": "<trazo SVG 24×24>", … }` con trazos de [Simple Icons](https://simpleicons.org).
+
+- `bank_<clave>.png`: logo de un banco, con la clave de `data/BankCatalog.kt` (por ejemplo `bank_nu.png`). Si falta, se usa el ícono de la app del banco si está instalada, o sus iniciales.
 
 Los logos que ya traen su propio fondo de color se listan en `ui/LogoStyle.kt` para que llenen el cuadro; el resto se muestra sobre blanco con margen.
 

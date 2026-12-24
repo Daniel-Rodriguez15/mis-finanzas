@@ -93,6 +93,26 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
     }
 }
 
+/**
+ * Título de un movimiento. Si quedó guardado con el título genérico de la notificación
+ * ("Compra aprobada por $20.000"), se busca el comercio en el texto original.
+ */
+fun displayTitle(m: Movement): String {
+    val saved = m.description.ifBlank { m.category }
+    val raw = m.rawText ?: return saved
+    if (!com.finanzas.app.notif.NotificationParser.containsAmount(saved)) return saved
+    return raw.split("\n— — —\n").firstNotNullOfOrNull { part ->
+        com.finanzas.app.notif.NotificationParser.parse(part.substringBefore('\n'), part.substringAfter('\n', ""))?.counterparty
+    } ?: saved
+}
+
+/** Porcentaje redondeado; lo que es muy pequeño dice "<1%" en vez de "0%". */
+fun percentLabel(part: Long, total: Long): String {
+    if (total <= 0 || part <= 0) return "0%"
+    val p = Math.round(part * 100.0 / total)
+    return if (p == 0L) "<1%" else "$p%"
+}
+
 /** Ícono de cada cuenta, cajita o crédito. */
 fun accountEmoji(a: com.finanzas.app.data.Account): String = when {
     a.isCredit -> "💳"

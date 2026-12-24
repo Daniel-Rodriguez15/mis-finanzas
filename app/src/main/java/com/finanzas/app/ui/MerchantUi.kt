@@ -79,7 +79,7 @@ private fun brandVector(ctx: android.content.Context, slug: String): ImageVector
     return v
 }
 
-private fun initials(name: String): String {
+internal fun initials(name: String): String {
     val words = name.replace(Regex("[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]"), " ").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return when {
         name.length <= 3 -> name.uppercase()
@@ -89,7 +89,7 @@ private fun initials(name: String): String {
 }
 
 /** Logos originales incluidos en la app (assets/logos/<clave>.png|jpg), cargados una vez y guardados en memoria. */
-private object LogoAssets {
+internal object LogoAssets {
     private var names: Map<String, String>? = null
     private val cache = HashMap<String, ImageBitmap?>()
 
@@ -181,11 +181,11 @@ private fun sections(all: List<Merchant>, query: String): List<Pair<String, List
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, hint: String = "Buscar comercio o categoría", onChange: (String) -> Unit) {
     OutlinedTextField(
         value = query,
         onValueChange = onChange,
-        placeholder = { Text("Buscar comercio o categoría") },
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Filled.Search, null) },
         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Borrar") } },
         singleLine = true,
@@ -220,7 +220,7 @@ private fun MerchantRow(m: Merchant, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FullScreenSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun FullScreenSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -316,7 +316,7 @@ fun MerchantPickerDialog(
 }
 
 @Composable
-private fun SectionLabel(label: String) {
+internal fun SectionLabel(label: String) {
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
